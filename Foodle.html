@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Foodle — ทายอาหาร</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --panel:#0b1220;
+    --text:#e6eef8;
+    --muted:#9fb0c8;
+    --green:#6aaa64;
+    --yellow:#c9b458;
+    --gray:#787c7e;
+    --accent:#2b80ff;
+    --tile-size:64px;
+    --gap:8px;
+    font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:linear-gradient(180deg,#051226 0%,#071827 60%), radial-gradient(600px 300px at 10% 20%, rgba(43,128,255,0.04), transparent 10%);
+    color:var(--text);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+
+  .container{
+    width:100%;
+    max-width:560px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px;
+    padding:20px;
+    box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:12px;
+  }
+  h1{font-size:20px;margin:0}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{
+    background:var(--panel);
+    color:var(--text);
+    border:1px solid rgba(255,255,255,0.04);
+    padding:8px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:600;
+  }
+  .small{padding:6px 10px;font-size:14px}
+  .help{color:var(--muted);font-size:13px;margin-bottom:10px}
+
+  .board{
+    display:grid;
+    grid-template-rows:repeat(6, var(--tile-size));
+    gap:var(--gap);
+    justify-content:center;
+    margin:12px 0 18px;
+  }
+  .row{
+    display:grid;
+    grid-template-columns:repeat(5,var(--tile-size));
+    gap:var(--gap);
+  }
+  .tile{
+    width:var(--tile-size);
+    height:var(--tile-size);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:8px;
+    background:rgba(255,255,255,0.03);
+    border:2px solid rgba(255,255,255,0.03);
+    font-weight:700;
+    font-size:22px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+  }
+  .tile.filled{border-color:rgba(255,255,255,0.06)}
+  .tile.flip{
+    transform:rotateX(90deg);
+    transition:transform 250ms ease;
+  }
+  .tile.revealed{transform:rotateX(0deg); transition:transform 250ms ease;}
+  .tile.correct{background:var(--green);border-color:var(--green);color:white;}
+  .tile.present{background:var(--yellow);border-color:var(--yellow);color:white;}
+  .tile.absent{background:var(--gray);border-color:var(--gray);color:white;}
+
+  .keyboard{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    user-select:none;
+  }
+  .kbd-row{display:flex;gap:6px;justify-content:center}
+  .key{
+    padding:10px 12px;border-radius:6px;background:#0b1220;border:1px solid rgba(255,255,255,0.03);
+    min-width:40px;text-align:center;font-weight:700;cursor:pointer;color:var(--text);
+  }
+  .key.wide{min-width:64px}
+  .key.correct{background:var(--green);color:white}
+  .key.present{background:var(--yellow);color:white}
+  .key.absent{background:var(--gray);color:white}
+
+  .status{margin-top:12px;color:var(--muted);font-size:14px;min-height:20px}
+
+  .modal{
+    position:fixed;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(2,6,23,0.6);backdrop-filter:blur(3px); z-index:50;
+  }
+  .dialog{
+    background:var(--panel);border-radius:12px;padding:18px;max-width:480px;width:90%;color:var(--text);border:1px solid rgba(255,255,255,0.04)
+  }
+  .hidden{display:none}
+
+  .stats{
+    display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;
+  }
+  .stat{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;font-size:13px;color:var(--muted)}
+  a.link{color:var(--accent);text-decoration:none;font-weight:600}
+  footer{margin-top:12px;color:var(--muted);font-size:13px;text-align:center}
+  @media (max-width:520px){
+    :root{--tile-size:52px}
+  }
+</style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Foodle game">
+    <header>
+      <div>
+        <h1>Foodle — ทายอาหาร (5 ตัวอักษร)</h1>
+        <div class="help">ทายชื่ออาหาร 5 ตัวอักษร มีทั้งหมด 6 โอกาส • คลิกปุ่มหรือใช้คีย์บอร์ด</div>
+      </div>
+      <div class="controls">
+        <button id="newBtn" title="เกมใหม่">🔁 New</button>
+        <button id="hintBtn" class="small" title="แสดงคำใบ้">💡 Hint</button>
+        <button id="shareBtn" class="small" title="แชร์ผล">📤 Share</button>
+      </div>
+    </header>
+
+    <main>
+      <div id="board" class="board" aria-live="polite"></div>
+
+      <div class="keyboard" id="keyboard" role="region" aria-label="On-screen keyboard"></div>
+
+      <div class="status" id="status" role="status"></div>
+
+      <div class="stats" id="stats">
+        <div class="stat" id="stat-played">Played: 0</div>
+        <div class="stat" id="stat-win">Wins: 0</div>
+        <div class="stat" id="stat-current-streak">Streak: 0</div>
+        <div class="stat" id="stat-best">Best: 0</div>
+      </div>
+
+      <footer>Built with ❤️ — Foodle local demo</footer>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="dialog" id="modalContent">
+      <div id="modalText"></div>
+      <div style="text-align:right;margin-top:12px">
+        <button id="closeModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Foodle - Wordle-like game for 5-letter food words.
+  Features:
+  - 5-letter food word list
+  - 6 attempts
+  - virtual keyboard with coloring
+  - flipping reveal animation (basic)
+  - stats saved in localStorage
+  - share result (emoji)
+  - hint button shows one correct letter (revealed as yellow/green depending)
+*/
+
+const WORDS = [
+  // common 5-letter English food words
+  "APPLE","BREAD","PASTA","SUSHI","PIZZA","BACON","TOAST","MANGO","LEMON","ONION",
+  "TOMATO","BERRY","GRAPE","HONEY","SALAD","RICEY","CURRY","TACOS","CHILI","FRIES",
+  "NUTTY","MOCHI","YOGUR","CHEWY","CIDER","SAUCE","DONUT","WAFFL","CREPE","SEEDS",
+  "BEANS","MILKY","COCON","POKEE","KELPI","OKRAA","GYOZA","BISCU","QUINO","BAGEL",
+  "SMOKY","SWEET","SPICE","HERBY","PLUMS","OLIVE","SWEET","SAUSG","TOFUU","PUDDI"
+].map(w => w.toUpperCase()).filter(w => w.length===5);
+
+// Note: some words above are playful variants to ensure 5 letters for demo.
+// In production replace with curated real food 5-letter words.
+
+const MAX_ROWS = 6;
+const WORD_LENGTH = 5;
+
+let target = "";
+let boardState = []; // array of rows, each row array of letters
+let curRow = 0;
+let curCol = 0;
+let gameOver = false;
+let revealedHintIndices = new Set();
+
+const boardEl = document.getElementById('board');
+const keyboardEl = document.getElementById('keyboard');
+const statusEl = document.getElementById('status');
+const modal = document.getElementById('modal');
+const modalText = document.getElementById('modalText');
+const closeModal = document.getElementById('closeModal');
+
+function randomTarget(){
+  return WORDS[Math.floor(Math.random()*WORDS.length)];
+}
+
+function saveStats(stats){
+  localStorage.setItem('foodle_stats', JSON.stringify(stats));
+}
+function loadStats(){
+  const s = localStorage.getItem('foodle_stats');
+  if(s) return JSON.parse(s);
+  return {played:0,wins:0,streak:0,best:0};
+}
+
+function init(){
+  // init board DOM
+  boardEl.innerHTML = "";
+  boardState = Array.from({length:MAX_ROWS}, () => Array.from({length:WORD_LENGTH}, ()=>""));
+  curRow = 0; curCol = 0; gameOver = false; revealedHintIndices.clear();
+  for(let r=0;r<MAX_ROWS;r++){
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('data-row', r);
+    for(let c=0;c<WORD_LENGTH;c++){
+      const t = document.createElement('div');
+      t.className = 'tile';
+      t.setAttribute('data-row', r);
+      t.setAttribute('data-col', c);
+      t.setAttribute('aria-hidden','true');
+      row.appendChild(t);
+    }
+    boardEl.appendChild(row);
+  }
+  createKeyboard();
+  loadTarget();
+  updateBoard();
+  updateStatsUI();
+  statusEl.textContent = "";
+}
+
+function loadTarget(){
+  // If a saved target exists and not finished, keep it. Otherwise pick new.
+  const saved = localStorage.getItem('foodle_current');
+  if(saved){
+    const obj = JSON.parse(saved);
+    const today = obj.date;
+    // For this demo we always allow resume; but pick new if none
+    if(obj.target) {
+      target = obj.target;
+      return;
+    }
+  }
+  target = randomTarget();
+  localStorage.setItem('foodle_current', JSON.stringify({target:target, date: Date.now()}));
+}
+
+function setTile(r,c,ch){
+  const tile = boardEl.querySelector(`.tile[data-row="${r}"][data-col="${c}"]`);
+  if(tile){
+    tile.textContent = ch ? ch : "";
+    if(ch) tile.classList.add('filled'); else tile.classList.remove('filled');
+  }
+}
+
+function updateBoard(){
+  for(let r=0;r<MAX_ROWS;r++){
+    for(let c=0;c<WORD_LENGTH;c++){
+      setTile(r,c, boardState[r][c] || "");
+    }
+  }
+}
+
+function createKeyboard(){
+  const layout = ["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"];
+  keyboardEl.innerHTML = "";
+  layout.forEach((row, idx) => {
+    const r = document.createElement('div');
+    r.className = 'kbd-row';
+    Array.from(row).forEach(k => {
+      const key = document.createElement('button');
+      key.className = 'key';
+      key.textContent = k;
+      key.dataset.key = k;
+      key.addEventListener('click', ()=>handleKey(k));
+      r.appendChild(key);
+    });
+    if(idx===1){
+      // add wide Enter on left of 2nd row
+      const left = document.createElement('div');
+      left.className='kbd-row';
+      const enter = document.createElement('button');
+      enter.className='key wide'; enter.textContent='Enter'; enter.addEventListener('click', ()=>handleKey('Enter'));
+      const back = document.createElement('button');
+      back.className='key wide'; back.textContent='⌫'; back.addEventListener('click', ()=>handleKey('Backspace'));
+      // insert enter before row
+      keyboardEl.appendChild(left);
+      left.appendChild(enter);
+      left.appendChild(back);
+    }
+    keyboardEl.appendChild(r);
+  });
+
+  // add final row with Enter & Backspace if not added
+  // (we added Enter/back on 2nd row for convenience)
+}
+
+function keyElFor(ch){
+  return keyboardEl.querySelector(`.key[data-key="${ch}"]`);
+}
+
+function handleKey(key){
+  if(gameOver) return;
+  if(key === 'Enter'){
+    submitGuess();
+    return;
+  }
+  if(key === 'Backspace' || key === '⌫'){
+    if(curCol>0){
+      curCol--;
+      boardState[curRow][curCol] = "";
+      setTile(curRow,curCol,"");
+    }
+    return;
+  }
+  if(typeof key === 'string' && key.length===1 && /^[A-Z]$/.test(key)){
+    if(curCol < WORD_LENGTH){
+      boardState[curRow][curCol] = key;
+      setTile(curRow,curCol,key);
+      curCol++;
+    }
+    return;
+  }
+}
+
+window.addEventListener('keydown', (e)=>{
+  if(e.metaKey || e.ctrlKey) return;
+  const k = e.key;
+  if(k === 'Enter') handleKey('Enter');
+  else if(k === 'Backspace') handleKey('Backspace');
+  else {
+    const u = k.toUpperCase();
+    if(/^[A-Z]$/.test(u)) handleKey(u);
+  }
+});
+
+function submitGuess(){
+  if(curCol < WORD_LENGTH){
+    showModal("ยังไม่ได้พิมพ์ครบ 5 ตัวอักษร");
+    return;
+  }
+  const guess = boardState[curRow].join('');
+  if(!WORDS.includes(guess)){
+    showModal("คำนี้ไม่มีในรายการ (demo): " + guess);
+    return;
+  }
+  revealRow(curRow, guess).then(()=>{
+    if(guess === target){
+      // win
+      endGame(true);
+    } else {
+      curRow++;
+      curCol = 0;
+      if(curRow >= MAX_ROWS){
+        endGame(false);
+      } else {
+        statusEl.textContent = `Try ${curRow+1} of ${MAX_ROWS}`;
+      }
+    }
+  });
+}
+
+function revealRow(rowIndex, guess){
+  return new Promise(resolve=>{
+    // compute marks (correct/present/absent) with handling duplicates
+    const result = Array(WORD_LENGTH).fill('absent');
+    const targetArr = target.split('');
+    const guessArr = guess.split('');
+
+    // first pass: corrects
+    for(let i=0;i<WORD_LENGTH;i++){
+      if(guessArr[i] === targetArr[i]){
+        result[i] = 'correct';
+        targetArr[i] = null; // consume
+        guessArr[i] = null;
+      }
+    }
+    // second pass: presents
+    for(let i=0;i<WORD_LENGTH;i++){
+      if(guessArr[i]){
+        const idx = targetArr.indexOf(guessArr[i]);
+        if(idx !== -1){
+          result[i] = 'present';
+          targetArr[idx] = null;
+        }
+      }
+    }
+
+    // animate flip & set classes sequentially
+    const tiles = [];
+    for(let c=0;c<WORD_LENGTH;c++){
+      const t = boardEl.querySelector(`.tile[data-row="${rowIndex}"][data-col="${c}"]`);
+      tiles.push(t);
+    }
+    let i = 0;
+    function flipNext(){
+      if(i >= tiles.length){
+        // update keyboard colors
+        for(let c=0;c<WORD_LENGTH;c++){
+          const letter = guess[c];
+          const key = keyElFor(letter);
+          if(!key) continue;
+          // priority: correct > present > absent
+          if(result[c] === 'correct'){
+            key.classList.remove('present','absent'); key.classList.add('correct');
+          } else if(result[c] === 'present'){
+            if(!key.classList.contains('correct')){ key.classList.remove('absent'); key.classList.add('present'); }
+          } else {
+            if(!key.classList.contains('correct') && !key.classList.contains('present')){ key.classList.add('absent'); }
+          }
+        }
+        resolve();
+        return;
+      }
+      const tile = tiles[i];
+      tile.classList.add('flip');
+      // small delay to show flip effect
+      setTimeout(()=>{
+        tile.classList.remove('flip');
+        tile.classList.add('revealed', result[i]);
+        // ensure text color contrasts
+        tile.style.color = (result[i]==='absent') ? 'white' : 'white';
+        i++;
+        setTimeout(flipNext, 120);
+      }, 180);
+    }
+    flipNext();
+  });
+}
+
+function endGame(won){
+  gameOver = true;
+  const stats = loadStats();
+  stats.played = (stats.played || 0) + 1;
+  if(won){
+    stats.wins = (stats.wins || 0) + 1;
+    stats.streak = (stats.streak || 0) + 1;
+    const attempts = curRow+1;
+    if(!stats.best || attempts < stats.best) stats.best = attempts;
+    showModal("You win! 🎉 The answer was " + target);
+  } else {
+    stats.streak = 0;
+    showModal("Game over — คำตอบคือ " + target);
+  }
+  saveStats(stats);
+  updateStatsUI();
+  // clear saved current so next New will pick fresh
+  localStorage.removeItem('foodle_current');
+}
+
+function updateStatsUI(){
+  const s = loadStats();
+  document.getElementById('stat-played').textContent = "Played: " + (s.played||0);
+  document.getElementById('stat-win').textContent = "Wins: " + (s.wins||0);
+  document.getElementById('stat-current-streak').textContent = "Streak: " + (s.streak||0);
+  document.getElementById('stat-best').textContent = "Best: " + (s.best||0);
+}
+
+function showModal(msg){
+  modalText.textContent = msg;
+  modal.classList.remove('hidden');
+}
+
+closeModal.addEventListener('click', ()=> modal.classList.add('hidden'));
+modal.addEventListener('click', (e)=> { if(e.target === modal) modal.classList.add('hidden'); });
+
+document.getElementById('newBtn').addEventListener('click', ()=>{
+  // pick new target and restart
+  target = randomTarget();
+  localStorage.setItem('foodle_current', JSON.stringify({target:target, date: Date.now()}));
+  init();
+});
+
+document.getElementById('hintBtn').addEventListener('click', ()=>{
+  if(gameOver) return;
+  // reveal one letter index not yet revealed
+  const indices = [...Array(WORD_LENGTH).keys()].filter(i => !revealedHintIndices.has(i));
+  if(indices.length === 0){
+    showModal("ไม่มีคำใบ้อีกแล้ว");
+    return;
+  }
+  const idx = indices[Math.floor(Math.random()*indices.length)];
+  revealedHintIndices.add(idx);
+  // If current row has space, fill it visually (but not count as guess)
+  const ch = target[idx];
+  showModal("คำใบ้: ตัวที่ " + (idx+1) + " เป็น '" + ch + "'");
+});
+
+document.getElementById('shareBtn').addEventListener('click', ()=>{
+  // build emoji grid for played rows
+  const rows = [];
+  for(let r=0;r<=Math.min(curRow, MAX_ROWS-1); r++){
+    const rowTiles = Array.from(boardEl.querySelectorAll(`.row[data-row="${r}"] .tile`));
+    if(rowTiles.every(t => t.textContent === "")) continue;
+    const rowEmojis = rowTiles.map(t=>{
+      if(t.classList.contains('correct')) return "🟩";
+      if(t.classList.contains('present')) return "🟨";
+      if(t.classList.contains('absent')) return "⬛";
+      return "⬜";
+    }).join('');
+    rows.push(rowEmojis);
+  }
+  const shareText = `Foodle — ${ (gameOver && boardEl.querySelector('.tile.correct')) ? (curRow+ (boardEl.querySelector(`.row[data-row="${curRow}"] .tile.correct`) ? 1 : 0)) : (gameOver ? MAX_ROWS : curRow) }/6\n` + rows.join("\n");
+  if(navigator.share){
+    navigator.share({text:shareText}).catch(()=> navigator.clipboard.writeText(shareText).then(()=> showModal("คัดลอกผลไปยังคลิปบอร์ดแล้ว")));
+  } else {
+    navigator.clipboard.writeText(shareText).then(()=> showModal("คัดลอกผลไปยังคลิปบอร์ดแล้ว"));
+  }
+});
+
+// initialize
+init();
+</script>
+</body>
+</html>
+
